@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Political Maps Quiz</title>
+  <style>
+    :root{
+      --bg:#f6f8fb; --panel:#ffffff; --border:#d8dee9; --text:#1f2937; --muted:#6b7280;
+      --correct:#2e9d46; --wrong:#d73a49; --hover:#91c4ff; --warning:#b45309; --basemap:#e8eef5;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;overflow:hidden}
+    body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text)}
+    .app{display:grid;grid-template-columns:260px 6px minmax(1500px, 1fr) 260px;height:100vh;overflow:hidden}
+    .sidebar,.rightbar{background:var(--panel);padding:18px;display:flex;flex-direction:column;gap:14px;min-height:0;overflow:hidden}
+    .sidebar{border-right:1px solid var(--border)}
+    .rightbar{border-left:1px solid var(--border)}
+    h1,h2,h3{margin:0;line-height:1.2}
+    h1{font-size:24px} h2{font-size:20px} h3{font-size:16px}
+    .subtitle{color:var(--muted);font-size:14px;line-height:1.45}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+    button{border:1px solid var(--border);background:#fff;padding:10px 12px;border-radius:10px;cursor:pointer;font-weight:600}
+    button:hover{background:#f2f6fb}
+    .primary-btn{background:#2563eb;color:#fff;border-color:#2563eb}
+    .primary-btn:hover{background:#1d4ed8;border-color:#1d4ed8}
+    .timer-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .stats{padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:12px;font-size:14px;line-height:1.8;flex:0 0 auto}
+    .timer{display:inline-flex;align-items:center;gap:8px;font-weight:700}
+    .timer-badge{padding:4px 8px;border-radius:999px;background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;min-width:74px;text-align:center}
+    .timer-state{font-size:12px;color:var(--muted);font-weight:700}
+    .status{min-height:24px;font-size:14px;font-weight:700;flex:0 0 auto}
+    .status.ok{color:var(--correct)} .status.bad{color:var(--wrong)} .status.warn{color:var(--warning)}
+    .filter-box{display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+    .filter-box label{font-size:13px;font-weight:700;color:var(--muted)}
+    .filter-box input,.filter-box select{
+      width:100%;border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:14px;outline:none;background:#fff
+    }
+    .filter-box input:focus,.filter-box select:focus{border-color:#7fb1f5;box-shadow:0 0 0 3px rgba(127,177,245,0.15)}
+    #countryList,#historyList,#remainingList{display:flex;flex-direction:column;gap:10px;padding-right:6px;min-height:0;overflow:auto;flex:1 1 auto}
+    .country-chip,.history-item,.remaining-item{
+      background:#fff;border:1px solid var(--border);border-radius:12px;padding:11px 12px;user-select:none;box-shadow:0 1px 2px rgba(0,0,0,0.04);position:relative
+    }
+    .country-chip{cursor:grab;touch-action:none;font-weight:600;flex:0 0 auto}
+    .country-chip:hover{border-color:#b8c4d4;transform:translateY(-1px)}
+    .country-chip.dragging{opacity:.88;cursor:grabbing;z-index:3000;position:fixed;width:260px;pointer-events:none;box-shadow:0 12px 28px rgba(0,0,0,0.18)}
+    .country-meta{display:block;font-size:11px;color:var(--muted);margin-top:4px}
+    .history-item,.remaining-item{display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.35;flex:0 0 auto}
+    .history-num,.remaining-num{min-width:28px;height:28px;border-radius:999px;background:#eef2f7;display:flex;align-items:center;justify-content:center;font-weight:700;color:#334155;font-size:13px}
+    .history-main,.remaining-main{display:flex;flex-direction:column;gap:3px}
+    .history-country,.remaining-country{font-weight:700}
+    .history-result{font-size:12px;font-weight:700;letter-spacing:.2px}
+    .history-item.correct{background:#edf8ef;border-color:#b7e1c0}.history-item.correct .history-result{color:var(--correct)}
+    .history-item.wrong{background:#fff1f1;border-color:#efc2c7}.history-item.wrong .history-result{color:var(--wrong)}
+    .remaining-item{background:#fff8f8;border-color:#f1c4c8}.remaining-num{background:#fee2e2;color:#991b1b}
+    .map-panel{padding:18px;display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
+    .map-wrap{background:var(--panel);border:1px solid var(--border);border-radius:18px;overflow:hidden;position:relative;height:100%;min-height:0;display:flex;flex-direction:column}
+    .map-header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex:0 0 auto}
+    .map-title{font-size:18px;font-weight:700}.map-note{color:var(--muted);font-size:13px}
+    .map-stage{position:relative;flex:1 1 auto;min-height:0;background:#dff0ff;overflow:hidden}
+    #map{display:block;width:100%;height:100%;cursor:grab;background:#dff0ff}
+    #map.dragging-map{cursor:grabbing}
+    .ocean{fill:#dff0ff}
+    .basemap-country{fill:var(--basemap);stroke:#4b5563;stroke-width:.9px}
+    .quiz-country{fill:transparent;stroke:#374151;stroke-width:.75px;transition:fill .12s ease}
+    .quiz-country.hover-target{fill:rgba(145,196,255,.9);stroke:#1d4ed8}
+    .quiz-country.correct{fill:rgba(46,157,70,.92);stroke:#14532d}
+    .quiz-country.wrong{fill:rgba(215,58,73,.92);stroke:#7f1d1d}
+    .marker-circle{fill:#d73a49;stroke:#fff;stroke-width:1.2px}
+    .marker-text{fill:#fff;font-size:10px;font-weight:700;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+    .legend{display:flex;gap:14px;align-items:center;font-size:13px;color:var(--muted);flex-wrap:wrap}
+    .dot{width:12px;height:12px;border-radius:999px;display:inline-block;margin-right:6px;vertical-align:middle}
+    .small-note{font-size:13px;color:var(--muted);line-height:1.45;flex:0 0 auto}
+    .empty{padding:18px 12px;border:1px dashed var(--border);border-radius:12px;text-align:center;color:var(--muted);background:#fbfcfe}
+    .zoom-controls{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:8px;z-index:50}
+    .zoom-controls button{width:44px;height:44px;padding:0;font-size:22px;line-height:1;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.08);font-weight:700}
+    .zoom-info{position:absolute;left:14px;bottom:14px;background:rgba(255,255,255,.94);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--muted);z-index:50;line-height:1.4;max-width:430px}
+    @media (max-width:1240px){.app{grid-template-columns:320px 1fr 320px}}
+    @media (max-width:1080px){
+      html,body{overflow:auto}
+      .app{grid-template-columns:1fr;height:auto;min-height:100vh;overflow:visible}
+      .sidebar{border-right:none;border-bottom:1px solid var(--border)}
+      .rightbar{border-left:none;border-top:1px solid var(--border)}
+      .sidebar,.rightbar{max-height:none}
+      #countryList,#historyList,#remainingList{max-height:320px}
+      .map-panel{min-height:70vh}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div>
+        <h1>Political Maps Quiz</h1>
+        <div class="subtitle">
+          High-resolution rectangle map with darker country outlines, timer controls, tiny-country assist, and expanded sort dropdown.
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button id="shuffleBtn">Shuffle List</button>
+        <button id="resetBtn">Reset Game</button>
+        <button id="submitBtn" class="primary-btn">Submit Remaining</button>
+      </div>
+
+      <div class="stats">
+        <div><strong>Total countries:</strong> <span id="totalCount">0</span></div>
+        <div><strong>Attempted:</strong> <span id="attemptedCount">0</span></div>
+        <div><strong>Correct:</strong> <span id="correctCount">0</span></div>
+        <div><strong>Wrong:</strong> <span id="wrongCount">0</span></div>
+        <div><strong>Remaining:</strong> <span id="remainingCount">0</span></div>
+        <div class="timer">
+          <span>Timer:</span>
+          <span id="timerValue" class="timer-badge">00:00</span>
+          <span id="timerState" class="timer-state">Paused</span>
+        </div>
+        <div class="timer-controls">
+          <button id="timerStartBtn">Start</button>
+          <button id="timerPauseBtn">Pause</button>
+        </div>
+      </div>
+
+      <div class="filter-box">
+        <label for="countrySearch">Search countries</label>
+        <input id="countrySearch" type="text" placeholder="Type to filter countries..." />
+      </div>
+
+      <div class="filter-box">
+        <label for="sortBySelect">Sort country list by</label>
+        <select id="sortBySelect">
+          <option value="name">Name</option>
+          <option value="area">Area</option>
+          <option value="population">Population</option>
+          <option value="populationDensity">Population Density</option>
+          <option value="gdp">GDP</option>
+          <option value="gdpPerCapita">GDP Per Capita</option>
+          <option value="militaryExpenditure">Military Expenditure</option>
+          <option value="nationalDebt">National Debt</option>
+          <option value="lifeExpectancy">Life Expectancy</option>
+          <option value="literacyRate">Literacy Rate</option>
+          <option value="povertyRate">Poverty Rate</option>
+          <option value="coastlineLength">Coastline Length</option>
+        </select>
+      </div>
+
+      <div id="status" class="status"></div>
+      <div id="countryList"></div>
+    </aside>
+<div id="leftDivider" style="width:6px;cursor:col-resize;background:#d0d7e2"></div>
+
+    <main class="map-panel">
+      <div class="map-wrap">
+        <div class="map-header">
+          <div>
+            <div class="map-title">Rectangle World Map</div>
+            <div class="map-note">High-resolution political map is enabled. Small islands and coastlines should be much clearer, and tiny-country assist is also enabled for places such as Maldives.</div>
+          </div>
+          <div class="legend">
+            <span><span class="dot" style="background:#e8eef5"></span>Basemap land</span>
+            <span><span class="dot" style="background:#2e9d46"></span>Correct</span>
+            <span><span class="dot" style="background:#d73a49"></span>Wrong / remaining markers</span>
+          </div>
+        </div>
+
+        <div class="map-stage">
+          <svg id="map" viewBox="0 0 2400 1400" preserveAspectRatio="xMidYMid meet"></svg>
+
+          <div class="zoom-controls">
+            <button id="zoomInBtn" title="Zoom in">+</button>
+            <button id="zoomOutBtn" title="Zoom out">−</button>
+            <button id="mapResetBtn" title="Reset map">⟳</button>
+          </div>
+
+          <div class="zoom-info">
+            High-resolution political basemap is enabled for clearer coastlines and islands. Use zoom for much better visibility of small islands and detailed borders.
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="rightbar">
+      <div>
+        <h2>Attempt History</h2>
+        <div class="subtitle">
+          Countries appear here in the exact order you tried them.
+        </div>
+      </div>
+
+      <div id="historyList"></div>
+
+      <div>
+        <h3>Remaining Countries After Submit</h3>
+        <div class="small-note">
+          Remaining countries are shown as compact numbered markers instead of long arrows.
+        </div>
+      </div>
+
+      <div id="remainingList"></div>
+    </aside>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script>
+    const COUNTRY_195 = [
+      ["AFG","Afghanistan"],["ALB","Albania"],["DZA","Algeria"],["AND","Andorra"],["AGO","Angola"],["ATG","Antigua and Barbuda"],["ARG","Argentina"],["ARM","Armenia"],["AUS","Australia"],["AUT","Austria"],["AZE","Azerbaijan"],["BHS","Bahamas"],["BHR","Bahrain"],["BGD","Bangladesh"],["BRB","Barbados"],["BLR","Belarus"],["BEL","Belgium"],["BLZ","Belize"],["BEN","Benin"],["BTN","Bhutan"],["BOL","Bolivia"],["BIH","Bosnia and Herzegovina"],["BWA","Botswana"],["BRA","Brazil"],["BRN","Brunei"],["BGR","Bulgaria"],["BFA","Burkina Faso"],["BDI","Burundi"],["CPV","Cabo Verde"],["KHM","Cambodia"],["CMR","Cameroon"],["CAN","Canada"],["CAF","Central African Republic"],["TCD","Chad"],["CHL","Chile"],["CHN","China"],["COL","Colombia"],["COM","Comoros"],["COG","Congo"],["CRI","Costa Rica"],["CIV","Côte d'Ivoire"],["HRV","Croatia"],["CUB","Cuba"],["CYP","Cyprus"],["CZE","Czechia"],["COD","Democratic Republic of the Congo"],["DNK","Denmark"],["DJI","Djibouti"],["DMA","Dominica"],["DOM","Dominican Republic"],["ECU","Ecuador"],["EGY","Egypt"],["SLV","El Salvador"],["GNQ","Equatorial Guinea"],["ERI","Eritrea"],["EST","Estonia"],["SWZ","Eswatini"],["ETH","Ethiopia"],["FJI","Fiji"],["FIN","Finland"],["FRA","France"],["GAB","Gabon"],["GMB","Gambia"],["GEO","Georgia"],["DEU","Germany"],["GHA","Ghana"],["GRC","Greece"],["GRD","Grenada"],["GTM","Guatemala"],["GIN","Guinea"],["GNB","Guinea-Bissau"],["GUY","Guyana"],["HTI","Haiti"],["VAT","Holy See"],["HND","Honduras"],["HUN","Hungary"],["ISL","Iceland"],["IND","India"],["IDN","Indonesia"],["IRN","Iran"],["IRQ","Iraq"],["IRL","Ireland"],["ISR","Israel"],["ITA","Italy"],["JAM","Jamaica"],["JPN","Japan"],["JOR","Jordan"],["KAZ","Kazakhstan"],["KEN","Kenya"],["KIR","Kiribati"],["PRK","North Korea"],["KOR","South Korea"],["KWT","Kuwait"],["KGZ","Kyrgyzstan"],["LAO","Laos"],["LVA","Latvia"],["LBN","Lebanon"],["LSO","Lesotho"],["LBR","Liberia"],["LBY","Libya"],["LIE","Liechtenstein"],["LTU","Lithuania"],["LUX","Luxembourg"],["MDG","Madagascar"],["MWI","Malawi"],["MYS","Malaysia"],["MDV","Maldives"],["MLI","Mali"],["MLT","Malta"],["MHL","Marshall Islands"],["MRT","Mauritania"],["MUS","Mauritius"],["MEX","Mexico"],["FSM","Micronesia"],["MDA","Moldova"],["MCO","Monaco"],["MNG","Mongolia"],["MNE","Montenegro"],["MAR","Morocco"],["MOZ","Mozambique"],["MMR","Myanmar"],["NAM","Namibia"],["NRU","Nauru"],["NPL","Nepal"],["NLD","Netherlands"],["NZL","New Zealand"],["NIC","Nicaragua"],["NER","Niger"],["NGA","Nigeria"],["MKD","North Macedonia"],["NOR","Norway"],["OMN","Oman"],["PAK","Pakistan"],["PLW","Palau"],["PSE","Palestine"],["PAN","Panama"],["PNG","Papua New Guinea"],["PRY","Paraguay"],["PER","Peru"],["PHL","Philippines"],["POL","Poland"],["PRT","Portugal"],["QAT","Qatar"],["ROU","Romania"],["RUS","Russia"],["RWA","Rwanda"],["KNA","Saint Kitts and Nevis"],["LCA","Saint Lucia"],["VCT","Saint Vincent and the Grenadines"],["WSM","Samoa"],["SMR","San Marino"],["STP","Sao Tome and Principe"],["SAU","Saudi Arabia"],["SEN","Senegal"],["SRB","Serbia"],["SYC","Seychelles"],["SLE","Sierra Leone"],["SGP","Singapore"],["SVK","Slovakia"],["SVN","Slovenia"],["SLB","Solomon Islands"],["SOM","Somalia"],["ZAF","South Africa"],["SSD","South Sudan"],["ESP","Spain"],["LKA","Sri Lanka"],["SDN","Sudan"],["SUR","Suriname"],["SWE","Sweden"],["CHE","Switzerland"],["SYR","Syria"],["TJK","Tajikistan"],["TZA","Tanzania"],["THA","Thailand"],["TLS","Timor-Leste"],["TGO","Togo"],["TON","Tonga"],["TTO","Trinidad and Tobago"],["TUN","Tunisia"],["TUR","Turkey"],["TKM","Turkmenistan"],["TUV","Tuvalu"],["UGA","Uganda"],["UKR","Ukraine"],["ARE","United Arab Emirates"],["GBR","United Kingdom"],["USA","United States"],["URY","Uruguay"],["UZB","Uzbekistan"],["VUT","Vanuatu"],["VEN","Venezuela"],["VNM","Vietnam"],["YEM","Yemen"],["ZMB","Zambia"],["ZWE","Zimbabwe"]
+    ];
+    const NAME_BY_CODE = new Map(COUNTRY_195);
+    const COUNTRY_CODES = new Set(COUNTRY_195.map(d => d[0]));
+    const TINY_COUNTRY_RADIUS = new Map([
+      ["Maldives", 30], ["Malta", 20], ["Singapore", 22], ["Bahrain", 22], ["Barbados", 24],
+      ["Nauru", 28], ["Tuvalu", 30], ["Palau", 30], ["Marshall Islands", 32], ["Micronesia", 34],
+      ["Seychelles", 28], ["Mauritius", 24], ["Comoros", 24], ["Sao Tome and Principe", 24],
+      ["Cabo Verde", 24], ["Saint Kitts and Nevis", 26], ["Saint Lucia", 26],
+      ["Saint Vincent and the Grenadines", 26], ["Dominica", 26], ["Grenada", 26],
+      ["Antigua and Barbuda", 26], ["Samoa", 28], ["Tonga", 30], ["Kiribati", 38],
+      ["Holy See", 14], ["San Marino", 14], ["Monaco", 14], ["Liechtenstein", 14],
+      ["Andorra", 14], ["Luxembourg", 14]
+    ]);
+
+    const svg = d3.select("#map");
+    const mapEl = document.getElementById("map");
+    const sortBySelect = document.getElementById("sortBySelect");
+    const WIDTH = 2400, HEIGHT = 1400;
+    const projection = d3.geoNaturalEarth1().scale(520).translate([WIDTH / 2, HEIGHT / 2 + 18]);
+    const path = d3.geoPath(projection);
+
+    const rootGroup = svg.append("g");
+    const oceanLayer = rootGroup.append("g");
+    const basemapLayer = rootGroup.append("g");
+    const quizLayer = rootGroup.append("g");
+    const markersLayer = rootGroup.append("g");
+
+    const listEl = document.getElementById("countryList");
+    const historyListEl = document.getElementById("historyList");
+    const remainingListEl = document.getElementById("remainingList");
+    const statusEl = document.getElementById("status");
+    const totalCountEl = document.getElementById("totalCount");
+    const attemptedCountEl = document.getElementById("attemptedCount");
+    const correctCountEl = document.getElementById("correctCount");
+    const wrongCountEl = document.getElementById("wrongCount");
+    const remainingCountEl = document.getElementById("remainingCount");
+    const timerValueEl = document.getElementById("timerValue");
+    const timerStateEl = document.getElementById("timerState");
+    const searchInput = document.getElementById("countrySearch");
+
+    const state = {
+      basemapFeatures: [],
+      allCountries: [],
+      searchText: "",
+      sortBy: "name",
+      countryStats: new Map(),
+      attemptsByCountry: new Map(),
+      attemptOrder: [],
+      submitted: false,
+      timerSeconds: 0,
+      timerHandle: null,
+      isTimerRunning: false,
+      audioContext: null
+    };
+
+    const zoomBehavior = d3.zoom()
+      .scaleExtent([1, 24])
+      .on("start", () => mapEl.classList.add("dragging-map"))
+      .on("end", () => mapEl.classList.remove("dragging-map"))
+      .on("zoom", (event) => rootGroup.attr("transform", event.transform));
+
+    svg.call(zoomBehavior);
+
+    function ensureAudio() {
+      if (!state.audioContext) state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      if (state.audioContext.state === "suspended") state.audioContext.resume();
+      return state.audioContext;
+    }
+
+    function playCorrectSound() {
+      const ctx = ensureAudio(), now = ctx.currentTime;
+      [[0,523.25,0.2],[0.2,659.25,0.2],[0.4,783.99,0.3]].forEach(([offset, freq, dur]) => {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + offset);
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + dur + 0.02);
+      });
+    }
+
+    function playWrongSound() {
+      const ctx = ensureAudio(), now = ctx.currentTime;
+      [[0,220,0.35],[0.22,165,0.45]].forEach(([offset, freq, dur]) => {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now + offset);
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + dur + 0.02);
+      });
+    }
+
+    function updateTimerState() {
+      timerStateEl.textContent = state.isTimerRunning ? "Running" : "Paused";
+    }
+
+    function startTimer() {
+      if (state.isTimerRunning) return;
+      state.isTimerRunning = true;
+      updateTimerState();
+      if (state.timerHandle) clearInterval(state.timerHandle);
+      state.timerHandle = setInterval(() => {
+        state.timerSeconds += 1;
+        renderTimer();
+      }, 1000);
+    }
+
+    function pauseTimer() {
+      state.isTimerRunning = false;
+      updateTimerState();
+      if (state.timerHandle) {
+        clearInterval(state.timerHandle);
+        state.timerHandle = null;
+      }
+    }
+
+    function resetTimer() {
+      pauseTimer();
+      state.timerSeconds = 0;
+      renderTimer();
+    }
+
+    function renderTimer() {
+      const mm = String(Math.floor(state.timerSeconds / 60)).padStart(2, "0");
+      const ss = String(state.timerSeconds % 60).padStart(2, "0");
+      timerValueEl.textContent = `${mm}:${ss}`;
+    }
+
+    function setStatus(msg, type = "") {
+      statusEl.textContent = msg;
+      statusEl.className = "status " + type;
+    }
+
+    function normalizeSourceCode(rawCode) {
+      const code = String(rawCode || "").trim();
+      if (code === "-99" || code === "ROM") return "ROU";
+      return code;
+    }
+
+    function getCountryCssClass(name) {
+      const attempt = state.attemptsByCountry.get(name);
+      if (!attempt) return "quiz-country";
+      return attempt.result === "correct" ? "quiz-country correct" : "quiz-country wrong";
+    }
+
+    function getMetricValue(code, metric) {
+      const s = state.countryStats.get(code) || {};
+      if (metric === "populationDensity") {
+        if (s.population != null && s.area != null && s.area > 0) return s.population / s.area;
+        return null;
+      }
+      return s[metric] ?? null;
+    }
+
+    function formatMetric(feature) {
+      const code = feature.properties.code;
+      const metric = state.sortBy;
+      const value = getMetricValue(code, metric);
+      if (metric === "name" || value == null) return "";
+      if (metric === "area") return `Area: ${Math.round(value).toLocaleString()} km²`;
+      if (metric === "population") return `Population: ${Math.round(value).toLocaleString()}`;
+      if (metric === "populationDensity") return `Population density: ${value.toFixed(2)} /km²`;
+      if (metric === "gdp") return `GDP: $${Math.round(value).toLocaleString()}`;
+      if (metric === "gdpPerCapita") return `GDP per capita: $${Math.round(value).toLocaleString()}`;
+      if (metric === "militaryExpenditure") return `Military exp.: ${value.toFixed(2)}% of GDP`;
+      if (metric === "nationalDebt") return `National debt: ${value.toFixed(2)}% of GDP`;
+      if (metric === "lifeExpectancy") return `Life expectancy: ${value.toFixed(1)} years`;
+      if (metric === "literacyRate") return `Literacy rate: ${value.toFixed(1)}%`;
+      if (metric === "povertyRate") return `Poverty rate: ${value.toFixed(1)}%`;
+      if (metric === "coastlineLength") return `Coastline: ${Math.round(value).toLocaleString()} km`;
+      return "";
+    }
+
+    function getSortedCountries(countries) {
+      const arr = [...countries];
+      if (state.sortBy === "name") {
+        return arr.sort((a, b) => a.properties.name.localeCompare(b.properties.name));
+      }
+      return arr.sort((a, b) => {
+        const av = getMetricValue(a.properties.code, state.sortBy);
+        const bv = getMetricValue(b.properties.code, state.sortBy);
+        const aNum = av == null ? -Infinity : av;
+        const bNum = bv == null ? -Infinity : bv;
+        if (bNum !== aNum) return bNum - aNum;
+        return a.properties.name.localeCompare(b.properties.name);
+      });
+    }
+
+    function renderMap() {
+      oceanLayer.selectAll("*").remove();
+      oceanLayer.append("path").datum({type: "Sphere"}).attr("class", "ocean").attr("d", path);
+
+      basemapLayer.selectAll("path")
+        .data(state.basemapFeatures)
+        .join("path")
+        .attr("class", "basemap-country")
+        .attr("d", path);
+
+      quizLayer.selectAll("path")
+        .data(state.allCountries, d => d.properties.code)
+        .join("path")
+        .attr("class", d => getCountryCssClass(d.properties.name))
+        .attr("d", path);
+
+      renderRemainingMarkers();
+    }
+
+    function renderRemainingMarkers() {
+      markersLayer.selectAll("*").remove();
+      if (!state.submitted) return;
+
+      const remaining = state.allCountries.filter(f => !state.attemptsByCountry.has(f.properties.name));
+      const markerData = remaining.map((feature, index) => {
+        const p = path.centroid(feature);
+        return { feature, index: index + 1, x: p[0], y: p[1] };
+      }).filter(d => Number.isFinite(d.x) && Number.isFinite(d.y));
+
+      markersLayer.selectAll("circle")
+        .data(markerData)
+        .join("circle")
+        .attr("class", "marker-circle")
+        .attr("r", 10)
+        .attr("cx", d => d.x)
+        .attr("cy", d => d.y);
+
+      markersLayer.selectAll("text")
+        .data(markerData)
+        .join("text")
+        .attr("class", "marker-text")
+        .attr("x", d => d.x)
+        .attr("y", d => d.y + 0.5)
+        .text(d => d.index);
+
+      renderRemainingList(remaining);
+    }
+
+    function renderRemainingList(remaining = null) {
+      remainingListEl.innerHTML = "";
+      if (!state.submitted) {
+        remainingListEl.innerHTML = '<div class="empty">Remaining countries will appear here after you click Submit Remaining.</div>';
+        return;
+      }
+      const data = remaining || state.allCountries.filter(f => !state.attemptsByCountry.has(f.properties.name));
+      if (!data.length) {
+        remainingListEl.innerHTML = '<div class="empty">No remaining countries.</div>';
+        return;
+      }
+      data.forEach((feature, index) => {
+        const row = document.createElement("div");
+        row.className = "remaining-item";
+        row.innerHTML = `<div class="remaining-num">${index + 1}</div><div class="remaining-main"><div class="remaining-country">${feature.properties.name}</div><div>Matching marker number on the map</div></div>`;
+        remainingListEl.appendChild(row);
+      });
+    }
+
+    function updateStats() {
+      const total = state.allCountries.length;
+      const attempted = state.attemptsByCountry.size;
+      const correct = [...state.attemptsByCountry.values()].filter(v => v.result === "correct").length;
+      const wrong = [...state.attemptsByCountry.values()].filter(v => v.result === "wrong").length;
+      totalCountEl.textContent = total;
+      attemptedCountEl.textContent = attempted;
+      correctCountEl.textContent = correct;
+      wrongCountEl.textContent = wrong;
+      remainingCountEl.textContent = total - attempted;
+    }
+
+    function shuffleArray(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function renderCountryList(useShuffle = false) {
+      listEl.innerHTML = "";
+      let countries = state.allCountries.filter(d => !state.attemptsByCountry.has(d.properties.name));
+      const q = state.searchText.toLowerCase();
+      if (q) countries = countries.filter(d => d.properties.name.toLowerCase().includes(q));
+      countries = getSortedCountries(countries);
+      if (useShuffle && state.sortBy === "name") countries = shuffleArray(countries);
+
+      if (!countries.length) {
+        listEl.innerHTML = `<div class="empty">${state.searchText ? "No countries match your search." : "No unattempted countries left in the list."}</div>`;
+        return;
+      }
+
+      countries.forEach(feature => {
+        const chip = document.createElement("div");
+        chip.className = "country-chip";
+        const metric = formatMetric(feature);
+        const code = feature.properties.code;
+        const cap = (state.countryStats.get(code)||{}).capital;
+        const nameLabel = cap ? `${feature.properties.name} (${cap})` : feature.properties.name;
+        chip.innerHTML = metric
+          ? `<div>${nameLabel}</div><span class="country-meta">${metric}</span>`
+          : `<div>${nameLabel}</div>`;
+        enableDrag(chip, feature.properties.name);
+        listEl.appendChild(chip);
+      });
+    }
+
+    function renderHistory() {
+      historyListEl.innerHTML = "";
+      if (!state.attemptOrder.length) {
+        historyListEl.innerHTML = '<div class="empty">Countries you try will appear here.</div>';
+        return;
+      }
+      state.attemptOrder.forEach((countryName, index) => {
+        const attempt = state.attemptsByCountry.get(countryName);
+        const row = document.createElement("div");
+        row.className = `history-item ${attempt.result}`;
+        row.innerHTML = `<div class="history-num">${index + 1}</div><div class="history-main"><div class="history-country">${countryName}</div><div>Dropped on: ${attempt.target}</div><div class="history-result">${attempt.result.toUpperCase()}</div></div>`;
+        historyListEl.appendChild(row);
+      });
+    }
+
+    function currentTransform() {
+      return d3.zoomTransform(mapEl);
+    }
+
+    function clientToMapXY(clientX, clientY) {
+      const rect = mapEl.getBoundingClientRect();
+      const inside = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+      if (!inside) return null;
+      const sx = ((clientX - rect.left) / rect.width) * WIDTH;
+      const sy = ((clientY - rect.top) / rect.height) * HEIGHT;
+      const t = currentTransform();
+      return [t.invertX(sx), t.invertY(sy)];
+    }
+
+    function screenToLonLat(clientX, clientY) {
+      const mapXY = clientToMapXY(clientX, clientY);
+      if (!mapXY) return null;
+      return projection.invert(mapXY);
+    }
+
+    function getTinyCountryFallback(clientX, clientY) {
+      const mapXY = clientToMapXY(clientX, clientY);
+      if (!mapXY) return null;
+      let best = null;
+
+      for (const feature of state.allCountries) {
+        const name = feature.properties.name;
+        const radius = TINY_COUNTRY_RADIUS.get(name);
+        if (!radius) continue;
+        const c = path.centroid(feature);
+        if (!Number.isFinite(c[0]) || !Number.isFinite(c[1])) continue;
+        const dx = mapXY[0] - c[0];
+        const dy = mapXY[1] - c[1];
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist <= radius) {
+          if (!best || dist < best.dist) best = { feature, dist };
+        }
+      }
+      return best ? best.feature : null;
+    }
+
+    function countryAtPoint(clientX, clientY) {
+      const lonLat = screenToLonLat(clientX, clientY);
+      if (lonLat) {
+        for (const feature of state.allCountries) {
+          if (d3.geoContains(feature, lonLat)) return feature;
+        }
+      }
+      return getTinyCountryFallback(clientX, clientY);
+    }
+
+    function updateHover(clientX, clientY) {
+      quizLayer.selectAll(".quiz-country").classed("hover-target", false);
+      const feature = countryAtPoint(clientX, clientY);
+      if (!feature) return null;
+      quizLayer.selectAll(".quiz-country")
+        .filter(d => d.properties.name === feature.properties.name)
+        .classed("hover-target", true);
+      return feature;
+    }
+
+    function addAttempt(countryName, targetName, result) {
+      if (!state.attemptsByCountry.has(countryName)) state.attemptOrder.push(countryName);
+      state.attemptsByCountry.set(countryName, { target: targetName, result });
+      state.submitted = false;
+      renderMap();
+      renderCountryList();
+      renderHistory();
+      renderRemainingList();
+      updateStats();
+    }
+
+    function handleDrop(countryName, clientX, clientY) {
+      quizLayer.selectAll(".quiz-country").classed("hover-target", false);
+      const rect = mapEl.getBoundingClientRect();
+      const insideSvgBox = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+      if (!insideSvgBox) {
+        setStatus(`"${countryName}" was ignored because it was dropped outside the map area.`, "warn");
+        return;
+      }
+      const droppedOn = countryAtPoint(clientX, clientY);
+      if (!droppedOn) {
+        setStatus(`"${countryName}" was ignored because it was dropped on ocean/background.`, "warn");
+        return;
+      }
+
+      if (!state.isTimerRunning) startTimer();
+
+      const targetName = droppedOn.properties.name;
+      if (targetName === countryName) {
+        addAttempt(countryName, targetName, "correct");
+        playCorrectSound();
+        setStatus(`Correct: "${countryName}" was dropped on the right country.`, "ok");
+      } else {
+        addAttempt(countryName, targetName, "wrong");
+        playWrongSound();
+        setStatus(`Incorrect: "${countryName}" was dropped on "${targetName}".`, "bad");
+      }
+    }
+
+    function submitRemaining() {
+      pauseTimer();
+      state.submitted = true;
+      renderMap();
+      const remaining = state.allCountries.length - state.attemptsByCountry.size;
+      setStatus(
+        remaining === 0
+          ? "Submitted. There are no remaining countries to reveal."
+          : "Submitted. Remaining countries are shown as compact numbered markers on the map.",
+        "ok"
+      );
+    }
+
+    function enableDrag(chip, countryName) {
+      let offsetX = 0, offsetY = 0;
+      const onPointerMove = (e) => {
+        chip.style.left = `${e.clientX - offsetX}px`;
+        chip.style.top = `${e.clientY - offsetY}px`;
+        updateHover(e.clientX, e.clientY);
+      };
+      const onPointerUp = (e) => {
+        document.removeEventListener("pointermove", onPointerMove);
+        document.removeEventListener("pointerup", onPointerUp);
+        chip.classList.remove("dragging");
+        chip.style.left = ""; chip.style.top = ""; chip.style.width = "";
+        handleDrop(countryName, e.clientX, e.clientY);
+      };
+      chip.addEventListener("pointerdown", (e) => {
+        ensureAudio();
+        const rect = chip.getBoundingClientRect();
+        offsetX = e.clientX - rect.left; offsetY = e.clientY - rect.top;
+        chip.classList.add("dragging");
+        chip.style.width = rect.width + "px";
+        chip.style.left = rect.left + "px"; chip.style.top = rect.top + "px";
+        document.addEventListener("pointermove", onPointerMove);
+        document.addEventListener("pointerup", onPointerUp);
+      });
+    }
+
+    function buildQuizFeatures(sourceFeatures) {
+      const quizFeatures = sourceFeatures.map(f => {
+        const rawCode = f.properties["ISO3166-1-Alpha-3"] || f.properties.iso_a3 || f.properties.ISO_A3 || f.properties.ADM0_A3;
+        const code = normalizeSourceCode(rawCode);
+        if (!COUNTRY_CODES.has(code)) return null;
+        return { ...f, properties: { ...f.properties, code, name: NAME_BY_CODE.get(code) || f.properties.name } };
+      }).filter(Boolean);
+
+      const seen = new Set();
+      return quizFeatures.filter(f => {
+        if (seen.has(f.properties.code)) return false;
+        seen.add(f.properties.code);
+        return true;
+      }).sort((a, b) => a.properties.name.localeCompare(b.properties.name));
+    }
+
+    async function loadSortStats() {
+      try {
+        const restUrl = "https://restcountries.com/v3.1/all?fields=cca3,cca2,area,population,capital";
+        const coastlineUrl = "https://raw.githubusercontent.com/LSYS/country-coastline-distance/master/coastlines.csv";
+        const indicatorMap = {
+          gdp: "NY.GDP.MKTP.CD",
+          gdpPerCapita: "NY.GDP.PCAP.CD",
+          militaryExpenditure: "MS.MIL.XPND.GD.ZS",
+          nationalDebt: "GC.DOD.TOTL.GD.ZS",
+          lifeExpectancy: "SP.DYN.LE00.IN",
+          literacyRate: "SE.ADT.LITR.ZS",
+          povertyRate: "SI.POV.NAHC"
+        };
+
+        const restPromise = fetch(restUrl).then(r => r.json()).catch(() => []);
+        const coastPromise = fetch(coastlineUrl).then(r => r.text()).catch(() => "");
+        const wbPromises = Object.entries(indicatorMap).map(([key, code]) =>
+          fetch(`https://api.worldbank.org/v2/country/all/indicator/${code}?format=json&per_page=20000`)
+            .then(r => r.json())
+            .then(data => ({ key, data }))
+            .catch(() => ({ key, data: null }))
+        );
+
+        const [restData, coastCsv, ...wbResults] = await Promise.all([restPromise, coastPromise, ...wbPromises]);
+
+        const stats = new Map();
+        if (Array.isArray(restData)) {
+          restData.forEach(item => {
+            if (!item?.cca3) return;
+            stats.set(item.cca3, {
+              cca2: item.cca2 || null,
+              area: item.area ?? null,
+              population: item.population ?? null,
+              capital: (item.capital && item.capital[0]) ? item.capital[0] : null,
+              coastlineLength: null,
+              gdp: null,
+              gdpPerCapita: null,
+              militaryExpenditure: null,
+              nationalDebt: null,
+              lifeExpectancy: null,
+              literacyRate: null,
+              povertyRate: null
+            });
+          });
+        }
+
+        if (coastCsv) {
+          const lines = coastCsv.trim().split(/\r?\n/);
+          const header = lines[0]?.split(",") || [];
+          const iso2Idx = header.indexOf("iso2");
+          const coastIdx = header.indexOf("coastline_wf");
+          if (iso2Idx >= 0 && coastIdx >= 0) {
+            for (let i = 1; i < lines.length; i++) {
+              const parts = lines[i].split(",");
+              const iso2 = String(parts[iso2Idx] || "").replace(/^"|"$/g, "");
+              const coast = Number(String(parts[coastIdx] || "").replace(/^"|"$/g, ""));
+              if (!iso2 || Number.isNaN(coast)) continue;
+              for (const [cca3, s] of stats.entries()) {
+                if (s.cca2 === iso2) {
+                  s.coastlineLength = coast;
+                  break;
+                }
+              }
+            }
+          }
+        }
+
+        wbResults.forEach(({ key, data }) => {
+          if (!Array.isArray(data) || !Array.isArray(data[1])) return;
+          const latest = new Map();
+          data[1].forEach(row => {
+            const code = row?.countryiso3code;
+            const year = Number(row?.date);
+            const value = row?.value;
+            if (!code || !COUNTRY_CODES.has(code) || value == null || Number.isNaN(year)) return;
+            const prev = latest.get(code);
+            if (!prev || year > prev.year) latest.set(code, { year, value });
+          });
+          latest.forEach((v, code) => {
+            const cur = stats.get(code) || {};
+            cur[key] = v.value;
+            stats.set(code, cur);
+          });
+        });
+
+        state.countryStats = stats;
+        renderCountryList();
+      } catch (e) {
+        console.error(e);
+        setStatus("Map loaded, but some sorting metrics could not be loaded.", "warn");
+      }
+    }
+
+    async function loadMap() {
+      const basemapUrl = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_map_units.geojson";
+      const quizUrl = "https://raw.githubusercontent.com/datasets/geo-countries/main/data/countries.geojson";
+      try {
+        const [basemapGeoJson, quizGeoJson] = await Promise.all([d3.json(basemapUrl), d3.json(quizUrl)]);
+        state.basemapFeatures = basemapGeoJson.features || [];
+        state.allCountries = buildQuizFeatures(quizGeoJson.features || []);
+        renderMap();
+        renderCountryList();
+        renderHistory();
+        renderRemainingList();
+        updateStats();
+        resetTimer();
+        updateTimerState();
+
+        const loaded = state.allCountries.length;
+        if (loaded === 195) setStatus("Loaded the full visual basemap plus all 195 quiz countries.", "ok");
+        else setStatus(`Loaded the full visual basemap plus ${loaded} quiz countries.`, "warn");
+
+        loadSortStats();
+      } catch (error) {
+        console.error(error);
+        setStatus("Map data could not be loaded. Please check your internet connection.", "bad");
+      }
+    }
+
+    document.getElementById("shuffleBtn").addEventListener("click", () => {
+      if (state.sortBy === "name") {
+        renderCountryList(true);
+        setStatus("Country list shuffled.", "");
+      } else {
+        setStatus("Shuffle works only in Name sort mode. Switch sort back to Name to shuffle.", "warn");
+      }
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      state.searchText = "";
+      state.sortBy = "name";
+      state.attemptsByCountry.clear();
+      state.attemptOrder = [];
+      state.submitted = false;
+      searchInput.value = "";
+      sortBySelect.value = "name";
+      svg.transition().duration(180).call(zoomBehavior.transform, d3.zoomIdentity);
+      renderMap();
+      renderCountryList();
+      renderHistory();
+      renderRemainingList();
+      updateStats();
+      resetTimer();
+      updateTimerState();
+      setStatus("Game reset.", "");
+    });
+
+    document.getElementById("submitBtn").addEventListener("click", submitRemaining);
+    document.getElementById("timerStartBtn").addEventListener("click", () => { startTimer(); setStatus("Timer started.", ""); });
+    document.getElementById("timerPauseBtn").addEventListener("click", () => { pauseTimer(); setStatus("Timer paused.", ""); });
+
+    searchInput.addEventListener("input", (e) => {
+      state.searchText = e.target.value.trim();
+      renderCountryList();
+    });
+
+    sortBySelect.addEventListener("change", (e) => {
+      state.sortBy = e.target.value;
+      renderCountryList();
+    });
+
+    document.getElementById("zoomInBtn").addEventListener("click", () => { svg.transition().duration(160).call(zoomBehavior.scaleBy, 1.3); });
+    document.getElementById("zoomOutBtn").addEventListener("click", () => { svg.transition().duration(160).call(zoomBehavior.scaleBy, 1 / 1.3); });
+    document.getElementById("mapResetBtn").addEventListener("click", () => { svg.transition().duration(160).call(zoomBehavior.transform, d3.zoomIdentity); });
+
+    loadMap();
+  </script>
+
+<script>
+const divider = document.getElementById("leftDivider");
+const app = document.querySelector(".app");
+let isResizing = false;
+
+divider.addEventListener("mousedown", () => {
+  isResizing = true;
+  document.body.style.cursor = "col-resize";
+});
+
+document.addEventListener("mousemove", (e) => {
+  if(!isResizing) return;
+  const newWidth = e.clientX;
+  app.style.gridTemplateColumns = newWidth + "px 6px 1fr 260px";
+});
+
+document.addEventListener("mouseup", () => {
+  isResizing = false;
+  document.body.style.cursor = "default";
+});
+</script>
+
+</body>
+</html>
